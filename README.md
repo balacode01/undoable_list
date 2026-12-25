@@ -1,39 +1,95 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# undoable_list
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+A Flutter list where deleting is safe. Items disappear at once, the user gets a
+few seconds to undo, and an item comes back by itself if the delete fails.
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
+- **Undo before anything is sent.** Your server is called only when the time is up.
+- **One undo for several quick deletes.** They share one bar.
+- **Failed deletes come back**, in their original place, with a message.
+- **Nothing is forgotten.** Leaving the screen or the app sends the waiting deletes.
+- **Works with any state management and any design system.** It has no
+  dependencies besides Flutter and does not import Material or Cupertino.
 
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+## Install
 
-## Features
-
-TODO: List what your package can do. Maybe include images, gifs, or videos.
-
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
-```dart
-const like = 'sample';
+```sh
+flutter pub add undoable_list
 ```
 
-## Additional information
+## Use
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+```dart
+UndoableList<Lead>(
+  items: leads,
+  idOf: (lead) => lead.id,
+  onDelete: (lead) => api.deleteLead(lead.id),
+  itemBuilder: (context, lead, delete) => ListTile(
+    title: Text(lead.name),
+    trailing: IconButton(
+      icon: const Icon(Icons.delete_outline),
+      tooltip: 'Delete',
+      onPressed: delete,
+    ),
+  ),
+)
+```
+
+Users can swipe a row or tap your button. Both do the same.
+
+The list never changes `items`. It only hides deleted ones, so remove an item
+from your own list when `onDelete` succeeds. See the
+[example app](https://github.com/balacode01/undoable_list/tree/main/example).
+
+## Match your theme
+
+The undo bar has its own default colors. Pass yours with `style`:
+
+```dart
+final colors = Theme.of(context).colorScheme;
+
+UndoableList<Lead>(
+  style: UndoableListStyle(
+    barColor: colors.inverseSurface,
+    barTextColor: colors.onInverseSurface,
+    undoColor: colors.inversePrimary,
+  ),
+  // ...
+)
+```
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `duration` | 5 seconds | Time to undo. Each new delete starts it again. |
+| `accessibleDuration` | 20 seconds | Time to undo while a screen reader is on. |
+| `swipeToDelete` | `true` | Whether a swipe deletes a row. |
+| `swipeBackground` | "Delete" on red | What shows behind a swiped row. |
+| `labels` | English | The words to show, for translation. |
+| `onError` | reports to `FlutterError` | Called with the items that failed. |
+
+## Use only the logic
+
+`UndoController` has no UI. Use it with your own list, grid or undo bar:
+
+```dart
+final controller = UndoController<Lead>(
+  idOf: (lead) => lead.id,
+  onDelete: (lead) => api.deleteLead(lead.id),
+);
+
+controller.delete(lead); // hidden now, deleted in 5 seconds
+controller.undo(); // visible again, nothing was sent
+controller.visible(leads); // the leads to show
+```
+
+## Good to know
+
+- If the system kills the app during the countdown, the delete may not be sent.
+  The item is then still there next time.
+- Not everyone can swipe, so give each row a delete button too.
+- Grids, reordering and offline storage are not included.
+
+## Problems and ideas
+
+Please open an [issue](https://github.com/balacode01/undoable_list/issues).
