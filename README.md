@@ -95,6 +95,8 @@ controller.visible(leads); // the leads to show
 - Not everyone can swipe, so give each row a delete button too.
 - Grids, reordering and offline storage are not included.
 
-## Problems and ideas
+## Problems, ideas and contributions
 
-Please open an [issue](https://github.com/balacode01/undoable_list/issues).
+Please open an [issue](https://github.com/balacode01/undoable_list/issues). Pull requests
+are welcome too, see the
+[contributing guide](https://github.com/balacode01/undoable_list/blob/main/CONTRIBUTING.md).
