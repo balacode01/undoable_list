@@ -1,6 +1,6 @@
-## 0.1.0
+## 0.0.1-beta
 
-- First release.
+- First beta release. The API may still change.
 - `UndoableList`: swipe or tap to delete, with an undo bar and a countdown.
 - `UndoController`: the same undo logic without any UI.
 - Failed deletes come back in their original place.

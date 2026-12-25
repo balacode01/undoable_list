@@ -1,6 +1,6 @@
 name: undoable_list
 description: Delete list items with a safe, built-in undo. Items hide at once, are deleted after a countdown, and come back if the delete fails.
-version: 0.1.0
+version: 0.0.1-beta
 repository: https://github.com/balacode01/undoable_list
 issue_tracker: https://github.com/balacode01/undoable_list/issues
 topics:

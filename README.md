@@ -10,10 +10,15 @@ few seconds to undo, and an item comes back by itself if the delete fails.
 - **Works with any state management and any design system.** It has no
   dependencies besides Flutter and does not import Material or Cupertino.
 
+> **Beta:** the API may still change before the first stable release.
+
 ## Install
 
-```sh
-flutter pub add undoable_list
+Add this to your `pubspec.yaml`, then run `flutter pub get`:
+
+```yaml
+dependencies:
+  undoable_list: ^0.0.1-beta
 ```
 
 ## Use
