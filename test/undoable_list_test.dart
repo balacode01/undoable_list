@@ -139,6 +139,37 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('screen reader users get more time', (tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(accessibleNavigation: true),
+        child: app(),
+      ),
+    );
+    await tapDelete(tester, 'Ben');
+    await tester.pump(const Duration(seconds: 15));
+    expect(sent, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    expect(sent, ['Ben']);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the message and the undo button are announced', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(app());
+    await tapDelete(tester, 'Ben');
+    expect(
+      tester.getSemantics(find.text('Item deleted')),
+      isSemantics(label: 'Item deleted', isLiveRegion: true),
+    );
+    expect(
+      tester.getSemantics(find.text('Undo')),
+      isSemantics(label: 'Undo', isButton: true, hasTapAction: true),
+    );
+    await finishWait(tester);
+    semantics.dispose();
+  });
+
   testWidgets('swiping can be turned off', (tester) async {
     await tester.pumpWidget(app(swipeToDelete: false));
     await tester.drag(find.text('Ben'), const Offset(-700, 0));

@@ -106,6 +106,7 @@ class UndoableList<T> extends StatefulWidget {
     required this.itemBuilder,
     this.onError,
     this.duration = const Duration(seconds: 5),
+    this.accessibleDuration = const Duration(seconds: 20),
     this.swipeToDelete = true,
     this.swipeBackground,
     this.labels = const UndoableListLabels(),
@@ -137,7 +138,15 @@ class UndoableList<T> extends StatefulWidget {
   /// How long the user can undo. Each new delete starts it again.
   final Duration duration;
 
+  /// How long the user can undo while a screen reader or similar tool is on.
+  ///
+  /// Reaching the undo button takes longer then. Used only when it is longer
+  /// than [duration].
+  final Duration accessibleDuration;
+
   /// Whether swiping a row towards the start deletes it.
+  ///
+  /// Not everyone can swipe, so also give each row a delete button.
   final bool swipeToDelete;
 
   /// Shown behind a row while it is swiped. Defaults to a "Delete" text.
@@ -191,12 +200,18 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _undo.duration = _undoTime;
+  }
+
+  @override
   void didUpdateWidget(UndoableList<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     _onDelete = widget.onDelete;
     _onError = widget.onError;
     _undo
-      ..duration = widget.duration
+      ..duration = _undoTime
       ..sync(widget.items);
   }
 
@@ -207,6 +222,12 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
     _undo.dispose();
     super.dispose();
   }
+
+  Duration get _undoTime =>
+      MediaQuery.accessibleNavigationOf(context) &&
+          widget.accessibleDuration > widget.duration
+      ? widget.accessibleDuration
+      : widget.duration;
 
   Future<void> _delete(T item) async {
     // Wait a moment, so that `onDelete` may call `setState` even when the
@@ -276,7 +297,7 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
         message: widget.labels.deleted(pending.length),
         undoLabel: widget.labels.undo,
         onUndo: _undo.undo,
-        countdown: widget.duration,
+        countdown: _undoTime,
         // A new key starts the countdown line again after each delete.
         countdownKey: ValueKey((pending.length, widget.idOf(pending.last))),
       );
@@ -447,6 +468,7 @@ class _UndoBar extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Semantics(
+                          container: true,
                           liveRegion: true,
                           child: Text(
                             message,
@@ -517,6 +539,7 @@ class _UndoButtonState extends State<_UndoButton> {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
