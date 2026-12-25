@@ -227,7 +227,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.0.1-beta"
+    version: "0.0.1-beta.2"
   vector_math:
     dependency: transitive
     description:

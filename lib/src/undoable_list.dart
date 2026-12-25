@@ -7,8 +7,11 @@ import 'undo_controller.dart';
 /// Builds one row of an [UndoableList].
 ///
 /// Call [delete] from a button to delete [item], just like a swipe does.
-typedef UndoableItemBuilder<T> =
-    Widget Function(BuildContext context, T item, VoidCallback delete);
+typedef UndoableItemBuilder<T> = Widget Function(
+  BuildContext context,
+  T item,
+  VoidCallback delete,
+);
 
 /// The words that an [UndoableList] shows. Replace them to translate it.
 @immutable
@@ -182,7 +185,7 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
   late Future<void> Function(T item) _onDelete;
   void Function(List<UndoFailure<T>> failures)? _onError;
 
-  int _failed = 0;
+  final _failed = ValueNotifier(0);
   Timer? _failedTimer;
 
   @override
@@ -218,6 +221,7 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
   @override
   void dispose() {
     _failedTimer?.cancel();
+    _failed.dispose();
     _lifecycle.dispose();
     _undo.dispose();
     super.dispose();
@@ -240,41 +244,72 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
     (_onError ?? reportUndoFailures)(failures);
     if (!mounted) return;
     _failedTimer?.cancel();
-    _failedTimer = Timer(
-      _failureMessageTime,
-      () => setState(() => _failed = 0),
-    );
-    setState(() => _failed = failures.length);
+    _failedTimer = Timer(_failureMessageTime, () => _failed.value = 0);
+    _failed.value = failures.length;
+  }
+
+  // Finds where a row moved to, so that it keeps its state when rows above it
+  // come or go. Most rows move by a few places at most, so look nearby first.
+  int? _indexOf(Key key) {
+    if (key is! _RowKey) return null;
+    final items = widget.items;
+    bool isAt(int index) =>
+        index >= 0 &&
+        index < items.length &&
+        widget.idOf(items[index]) == key.id;
+    for (
+      var distance = 0;
+      distance <= key.index || key.index + distance < items.length;
+      distance++
+    ) {
+      if (isAt(key.index - distance)) return key.index - distance;
+      if (isAt(key.index + distance)) return key.index + distance;
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _undo,
-      builder: (context, _) => Stack(
-        children: [
-          ListView.builder(
-            controller: widget.scrollController,
-            physics: widget.physics,
-            padding: widget.padding,
-            itemCount: widget.items.length,
-            itemBuilder: (context, index) => _buildRow(widget.items[index]),
+    // Only the bar and the rows that change listen to the controller, so a
+    // delete does not build the whole list again.
+    return Stack(
+      children: [
+        ListView.builder(
+          controller: widget.scrollController,
+          physics: widget.physics,
+          padding: widget.padding,
+          itemCount: widget.items.length,
+          findChildIndexCallback: _indexOf,
+          itemBuilder: (context, index) =>
+              _buildRow(widget.items[index], index),
+        ),
+        PositionedDirectional(
+          start: 0,
+          end: 0,
+          bottom: 0,
+          child: SafeArea(
+            top: false,
+            // The countdown moves on every frame. Do not repaint the page.
+            child: RepaintBoundary(
+              child: ListenableBuilder(
+                listenable: _undo,
+                builder: (context, _) => ValueListenableBuilder(
+                  valueListenable: _failed,
+                  builder: (context, failed, _) => _buildBar(failed),
+                ),
+              ),
+            ),
           ),
-          PositionedDirectional(
-            start: 0,
-            end: 0,
-            bottom: 0,
-            child: SafeArea(top: false, child: _buildBar()),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildRow(T item) {
+  Widget _buildRow(T item, int index) {
     return _Row(
-      key: ValueKey(widget.idOf(item)),
-      hidden: _undo.isHidden(item),
+      key: _RowKey(widget.idOf(item), index),
+      undo: _undo,
+      isHidden: () => _undo.isHidden(item),
       swipeToDelete: widget.swipeToDelete,
       swipeBackground:
           widget.swipeBackground ??
@@ -287,7 +322,7 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
     );
   }
 
-  Widget _buildBar() {
+  Widget _buildBar(int failed) {
     final pending = _undo.pending;
     final Widget bar;
     if (pending.isNotEmpty) {
@@ -301,11 +336,11 @@ class _UndoableListState<T> extends State<UndoableList<T>> {
         // A new key starts the countdown line again after each delete.
         countdownKey: ValueKey((pending.length, widget.idOf(pending.last))),
       );
-    } else if (_failed > 0) {
+    } else if (failed > 0) {
       bar = _UndoBar(
         key: const ValueKey('failed'),
         style: widget.style,
-        message: widget.labels.failed(_failed),
+        message: widget.labels.failed(failed),
       );
     } else {
       bar = const SizedBox.shrink();
@@ -319,18 +354,34 @@ Duration _animationTime(BuildContext context, int milliseconds) =>
     ? Duration.zero
     : Duration(milliseconds: milliseconds);
 
+/// Identifies a row by its id only. The index says where it was last built.
+class _RowKey extends LocalKey {
+  const _RowKey(this.id, this.index);
+
+  final Object id;
+  final int index;
+
+  @override
+  bool operator ==(Object other) => other is _RowKey && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
 /// One row, which shrinks away when hidden and grows back when restored.
 class _Row extends StatefulWidget {
   const _Row({
     super.key,
-    required this.hidden,
+    required this.undo,
+    required this.isHidden,
     required this.swipeToDelete,
     required this.swipeBackground,
     required this.onDelete,
     required this.child,
   });
 
-  final bool hidden;
+  final Listenable undo;
+  final bool Function() isHidden;
   final bool swipeToDelete;
   final Widget swipeBackground;
   final VoidCallback onDelete;
@@ -342,21 +393,30 @@ class _Row extends StatefulWidget {
 
 class _RowState extends State<_Row> with SingleTickerProviderStateMixin {
   late final AnimationController _size;
+  late bool _hidden;
   bool _swipedAway = false;
 
   @override
   void initState() {
     super.initState();
-    _size = AnimationController(vsync: this, value: widget.hidden ? 0 : 1)
+    _hidden = widget.isHidden();
+    _size = AnimationController(vsync: this, value: _hidden ? 0 : 1)
       ..addStatusListener((_) => setState(() {}));
+    widget.undo.addListener(_update);
   }
 
   @override
   void didUpdateWidget(_Row oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.hidden == oldWidget.hidden) return;
+    _update();
+  }
+
+  void _update() {
+    final hidden = widget.isHidden();
+    if (hidden == _hidden) return;
+    setState(() => _hidden = hidden);
     _size.duration = _animationTime(context, 250);
-    if (widget.hidden) {
+    if (hidden) {
       _size.reverse();
     } else {
       _swipedAway = false;
@@ -366,16 +426,17 @@ class _RowState extends State<_Row> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.undo.removeListener(_update);
     _size.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.hidden && _size.isDismissed) return const SizedBox.shrink();
+    if (_hidden && _size.isDismissed) return const SizedBox.shrink();
 
     Widget row = widget.child;
-    if (widget.hidden) {
+    if (_hidden) {
       // The row is on its way out: keep its size, but not its buttons. After a
       // swipe it has already left the screen, so it must not show again.
       row = IgnorePointer(
@@ -499,9 +560,11 @@ class _UndoBar extends StatelessWidget {
                     key: countdownKey,
                     tween: Tween(begin: 1, end: 0),
                     duration: time,
-                    builder: (context, left, line) => FractionallySizedBox(
+                    // Scaling only repaints. Changing the width would lay out
+                    // the bar again on every frame.
+                    builder: (context, left, line) => Transform.scale(
+                      scaleX: left,
                       alignment: AlignmentDirectional.centerStart,
-                      widthFactor: left,
                       child: line,
                     ),
                     child: ColoredBox(

@@ -232,4 +232,17 @@ void main() {
     expect(c.isHidden('a'), isFalse);
     c.dispose();
   });
+
+  testWidgets('sync reads no ids while nothing was deleted', (tester) async {
+    var reads = 0;
+    final controller = UndoController<int>(
+      idOf: (item) {
+        reads++;
+        return item;
+      },
+      onDelete: (_) async {},
+    )..sync(List.generate(10000, (index) => index));
+    addTearDown(controller.dispose);
+    expect(reads, 0);
+  });
 }

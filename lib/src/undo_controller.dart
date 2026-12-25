@@ -66,7 +66,7 @@ class UndoController<T> extends ChangeNotifier {
   final Map<Object, T> _pending = {};
   final Set<Object> _deleting = {};
   final Set<Object> _deleted = {};
-  Set<Object>? _listed;
+  Iterable<T>? _items;
   Timer? _timer;
   bool _disposed = false;
 
@@ -131,9 +131,11 @@ class UndoController<T> extends ChangeNotifier {
   /// A deleted item stays hidden while an old copy of the list still has it.
   /// Once the item is gone from the list, the controller forgets it.
   void sync(Iterable<T> items) {
-    final listed = {for (final item in items) idOf(item)};
-    _listed = listed;
-    _deleted.retainAll(listed);
+    _items = items;
+    // Lists can be long and are synced on every rebuild, so read the ids only
+    // when there is something to forget.
+    if (_deleted.isEmpty) return;
+    _deleted.retainAll({for (final item in items) idOf(item)});
   }
 
   /// Sends the waiting deletes, then releases the controller.
@@ -149,11 +151,13 @@ class UndoController<T> extends ChangeNotifier {
       _deleting.contains(id) ||
       _deleted.contains(id);
 
+  bool _isListed(Object id) => _items?.any((item) => idOf(item) == id) ?? true;
+
   Future<UndoFailure<T>?> _deleteOne(Object id, T item) async {
     try {
       await onDelete(item);
       _deleting.remove(id);
-      if (_listed?.contains(id) ?? true) _deleted.add(id);
+      if (!_disposed && _isListed(id)) _deleted.add(id);
       return null;
     } catch (error, stackTrace) {
       _deleting.remove(id);

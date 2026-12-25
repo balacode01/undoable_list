@@ -207,4 +207,94 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(sent, ['Asha']);
   });
+
+  testWidgets('deleting one row does not build the others again', (
+    tester,
+  ) async {
+    final built = <String>[];
+    await tester.pumpWidget(
+      host(
+        UndoableList<String>(
+          items: const ['Asha', 'Ben', 'Chitra'],
+          idOf: (item) => item,
+          onDelete: (_) async {},
+          itemBuilder: (context, item, delete) {
+            built.add(item);
+            return GestureDetector(
+              key: ValueKey('delete $item'),
+              onTap: delete,
+              child: SizedBox(height: 56, child: Text(item)),
+            );
+          },
+        ),
+      ),
+    );
+    built.clear();
+    await tapDelete(tester, 'Ben');
+    expect(find.text('Ben'), findsNothing);
+    expect(built, isNot(contains('Asha')));
+    expect(built, isNot(contains('Chitra')));
+
+    await finishWait(tester);
+    expect(built, isNot(contains('Asha')));
+    expect(built, isNot(contains('Chitra')));
+  });
+
+  testWidgets('rows keep their state when the list changes above them', (
+    tester,
+  ) async {
+    Widget list(List<String> items) => host(
+      UndoableList<String>(
+        items: items,
+        idOf: (item) => item,
+        onDelete: (_) async {},
+        itemBuilder: (context, item, delete) => _Counter(item),
+      ),
+    );
+    State<StatefulWidget> stateOf(String item) => tester.state(
+      find.byWidgetPredicate((w) => w is _Counter && w.name == item),
+    );
+
+    await tester.pumpWidget(list(['Asha', 'Ben', 'Chitra', 'Dev']));
+    final chitra = stateOf('Chitra');
+    final dev = stateOf('Dev');
+
+    await tester.pumpWidget(list(['Asha', 'Chitra', 'Dev']));
+    expect(find.text('Ben'), findsNothing);
+    expect(stateOf('Chitra'), same(chitra));
+    expect(stateOf('Dev'), same(dev));
+
+    await tester.pumpWidget(list(['Dev']));
+    expect(stateOf('Dev'), same(dev));
+
+    await tester.pumpWidget(list(['New', 'Asha', 'Dev', 'Chitra']));
+    expect(stateOf('Dev'), same(dev));
+    expect(tester.getTopLeft(find.text('Dev')).dy, 2 * 56);
+  });
+
+  testWidgets('leaving while a delete is running reports no error', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await tapDelete(tester, 'Ben');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent, ['Ben']);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _Counter extends StatefulWidget {
+  const _Counter(this.name);
+
+  final String name;
+
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: 56, child: Text(widget.name));
 }

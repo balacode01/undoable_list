@@ -18,7 +18,7 @@ Add this to your `pubspec.yaml`, then run `flutter pub get`:
 
 ```yaml
 dependencies:
-  undoable_list: ^0.0.1-beta
+  undoable_list: ^0.0.1-beta.2
 ```
 
 ## Use
